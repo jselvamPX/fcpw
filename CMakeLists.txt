@@ -45,6 +45,14 @@ list(APPEND FCPW_DEPS_INCLUDES ${FCPW_EIGEN_INCLUDES})
 if(FCPW_ENABLE_GPU_SUPPORT)
     set(SLANG_RHI_INSTALL             OFF CACHE BOOL " " FORCE)
     set(SLANG_RHI_ENABLE_WGPU         OFF CACHE BOOL "Disable WebGPU" FORCE)
+    # Headless CUDA-only box: keep only the CPU + CUDA backends. The Vulkan
+    # backend's surface code pulls in X11/Xlib (not installed and not needed),
+    # and tests/examples need GLFW/X11 too. fcpw's BVH queries run in slang
+    # compute shaders, so OptiX (hardware RT) is unnecessary.
+    set(SLANG_RHI_ENABLE_VULKAN       OFF CACHE BOOL "Disable Vulkan" FORCE)
+    set(SLANG_RHI_ENABLE_OPTIX        OFF CACHE BOOL "Disable OptiX" FORCE)
+    set(SLANG_RHI_BUILD_TESTS         OFF CACHE BOOL "Disable tests" FORCE)
+    set(SLANG_RHI_BUILD_EXAMPLES      OFF CACHE BOOL "Disable examples" FORCE)
     set(SLANG_RHI_FETCH_SLANG_VERSION "2026.5.2" CACHE STRING "Slang version to fetch")
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/deps/slang-rhi)
 
@@ -113,7 +121,13 @@ endif()
 ################################################################################
 # build Python bindings
 if(FCPW_BUILD_BINDINGS)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/deps/nanobind)
+    # Use nanobind from the Python build environment (scikit-build-core installs
+    # it per build-system.requires) instead of the vendored git submodule.
+    execute_process(
+        COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+        OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE NB_DIR)
+    list(APPEND CMAKE_PREFIX_PATH "${NB_DIR}")
+    find_package(nanobind CONFIG REQUIRED)
     add_subdirectory(python)
 endif()
 

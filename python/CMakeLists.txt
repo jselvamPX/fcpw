@@ -53,4 +53,20 @@ if(FCPW_ENABLE_GPU_SUPPORT)
                         "Searched paths: ${SLANG_LIB_SEARCH_PATHS}\n"
                         "GPU functionality may not work in Python bindings.")
     endif()
+
+    # Ship the .slang shaders inside the installed package. At runtime,
+    # GPUScene3D(dir) loads <dir>/include/fcpw/gpu/*.slang; installing them here
+    # lets callers pass dirname(fcpw.__file__) so no external source tree is
+    # needed. They land at <site-packages>/fcpw/include/fcpw/gpu/*.slang.
+    set(FCPW_GPU_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../include/fcpw/gpu")
+    file(GLOB FCPW_GPU_SHADERS "${FCPW_GPU_SHADER_DIR}/*.slang")
+    if(FCPW_GPU_SHADERS)
+        install(FILES ${FCPW_GPU_SHADERS}
+            DESTINATION fcpw/include/fcpw/gpu
+        )
+        message(STATUS "Configured GPU shader installation from: ${FCPW_GPU_SHADER_DIR}")
+    else()
+        message(WARNING "FCPW_ENABLE_GPU_SUPPORT is ON but no .slang shaders found at: "
+                        "${FCPW_GPU_SHADER_DIR}")
+    endif()
 endif()
