@@ -61,6 +61,25 @@ public:
                            std::vector<GPUInteraction>& interactions,
                            bool recordNormals=false);
 
+    /////////////////////////////////////////////////////////////////////////////////////////////
+    // Device-resident query API: runs the same compute shaders, but leaves the
+    // GPUInteraction results in HBM (no device->host read-back). The owning
+    // GPUInteractionsDevice survives the call so its CUDA pointer can be wrapped
+    // zero-copy as a torch tensor. NOTE: GPU queries are not thread-safe!
+
+    // closest-point query, keeping the interactions buffer resident on device
+    void findClosestPointsDevice(const Eigen::MatrixXf& queryPoints,
+                                 const Eigen::VectorXf& squaredMaxRadii,
+                                 GPUInteractionsDevice& result,
+                                 bool recordNormals=false);
+
+    // ray intersection query, keeping the interactions buffer resident on device
+    void intersectDevice(const Eigen::MatrixXf& rayOrigins,
+                         const Eigen::MatrixXf& rayDirections,
+                         const Eigen::VectorXf& rayDistanceBounds,
+                         GPUInteractionsDevice& result,
+                         bool checkForOcclusion=false);
+
     // finds the closest points on the visibility silhouette in the scene to the given query points.
     // The max radius specifies a conservative radius guess around the query point inside which the
     // search is performed. Optionally specify a minimum radius to stop the closest silhouette

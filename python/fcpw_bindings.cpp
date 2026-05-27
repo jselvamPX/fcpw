@@ -5,6 +5,7 @@
 #include <fcpw/fcpw.h>
 #ifdef FCPW_USE_GPU
     #include <nanobind/stl/string.h>
+    #include <nanobind/ndarray.h>
     #include <fcpw/fcpw_gpu.h>
 #endif
 
@@ -584,6 +585,36 @@ NB_MODULE(_fcpw, m) {
         return indices;
     }, "Extract all primitive indices as a NumPy array");
 
+    // Device-resident interactions: owns the DeviceLocal GPUInteraction buffer
+    // (one 40-byte struct per query) so it survives the query call. as_torch()
+    // returns a torch CUDA tensor of shape (N, 10) viewing that HBM buffer
+    // zero-copy via DLPack -- no device->host copy. Float lane layout per row:
+    // [px, py, pz, nx, ny, nz, uvx, uvy, d, index_bits]. Columns 0:3 are the
+    // closest point; column 8 is the distance. (index is a uint32 reinterpreted
+    // as float in lane 9; callers should not read it as a float.)
+    using GPUInteractionsDevice = fcpw::GPUInteractionsDevice;
+    nb::class_<GPUInteractionsDevice>(m, "GPUInteractionsDevice")
+        .def(nb::init<>())
+        .def("size", &GPUInteractionsDevice::size,
+            "Number of queries (rows) in the device buffer.")
+        .def("device_address", &GPUInteractionsDevice::deviceAddress,
+            "Raw CUDA device pointer of the interactions buffer as a uint64.")
+        .def("as_torch", [](nb::handle self) {
+            GPUInteractionsDevice& dev = nb::cast<GPUInteractionsDevice&>(self);
+            size_t n = dev.nQueries;
+            size_t fields = sizeof(fcpw::GPUInteraction)/sizeof(float); // = 10
+            void* ptr = reinterpret_cast<void*>(dev.deviceAddress());
+            size_t shape[2] = { n, fields };
+            // `self` (the owning Python object) keeps the HBM buffer alive for
+            // the tensor's lifetime; nanobind ties the DLPack capsule to it.
+            return nb::ndarray<nb::pytorch, float, nb::ndim<2>>(
+                ptr, 2, shape, /*owner*/ self, /*strides*/ nullptr,
+                nb::dtype<float>(), nb::device::cuda::value, 0);
+        },
+        "Return the resident interactions buffer as a torch CUDA tensor of shape "
+        "(N, 10), zero-copy via DLPack. Columns 0:3 = closest point, column 8 = "
+        "distance.");
+
     nb::class_<fcpw::GPUScene<2>>(m, "GPUScene2D")
         .def(nb::init<const std::string&, bool>(),
             "fcpw_directory_path"_a, "print_logs"_a=false)
@@ -661,6 +692,12 @@ NB_MODULE(_fcpw, m) {
             &fcpw::GPUScene<3>::findClosestPoints),
             "Finds the closest points in the scene to the given query points, encoded as bounding spheres.\nThe radius of each bounding sphere specifies the conservative radius guess around the query point inside which the search is performed.",
             "bounding_spheres"_a, "interactions"_a, "record_normals"_a=false)
+        .def("find_closest_points_device", &fcpw::GPUScene<3>::findClosestPointsDevice,
+            "Closest-point query that leaves the GPUInteraction results resident in HBM.\nFills `result` (a GPUInteractionsDevice) whose buffer can be wrapped zero-copy as a torch CUDA tensor (no device->host copy).",
+            "query_points"_a, "squared_max_radii"_a, "result"_a, "record_normals"_a=false)
+        .def("intersect_device", &fcpw::GPUScene<3>::intersectDevice,
+            "Ray intersection query that leaves the GPUInteraction results resident in HBM.\nFills `result` (a GPUInteractionsDevice) whose buffer can be wrapped zero-copy as a torch CUDA tensor (no device->host copy).",
+            "ray_origins"_a, "ray_directions"_a, "ray_distance_bounds"_a, "result"_a, "check_for_occlusion"_a=false)
         .def("find_closest_silhouette_points", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::VectorXf&, const Eigen::VectorXi&, GPUInteractionList&, float, float>(
             &fcpw::GPUScene<3>::findClosestSilhouettePoints),
             "Finds the closest points on the visibility silhouette in the scene to the given query points, encoded as bounding spheres.\nOptionally specify a minimum radius to stop the closest silhouette search, as well as a precision parameter to help classify silhouettes.",

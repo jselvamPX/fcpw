@@ -773,6 +773,21 @@ struct GPUInteraction {
     uint32_t index; // index of primitive/silhouette associated with interaction point
 };
 
+// Owns the DeviceLocal interactions buffer produced by a GPU query so its HBM
+// allocation survives after the query call returns. The buffer holds one
+// GPUInteraction (40 bytes = 10 float32 lanes: p[3], n[3], uv[2], d, index) per
+// query, contiguous. Exposing deviceAddress()/nQueries lets Python build a
+// torch CUDA tensor view (via DLPack) over it with no device->host copy, so the
+// closest-point / distance results stay resident in HBM.
+struct GPUInteractionsDevice {
+    GPUBuffer interactions = {};
+    uint32_t nQueries = 0;
+
+    uint64_t deviceAddress() const { return interactions.deviceAddress(); }
+    size_t sizeInBytes() const { return interactions.sizeInBytes(); }
+    uint32_t size() const { return nQueries; }
+};
+
 class GPURunRayIntersectionQuery: public GPUShaderEntryPoint {
 public:
     GPUBuffer rays = {};

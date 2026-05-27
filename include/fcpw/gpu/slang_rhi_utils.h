@@ -315,6 +315,20 @@ public:
             exit(EXIT_FAILURE);
         }
     }
+
+    // raw device (e.g. CUDA) address of the underlying DeviceLocal allocation.
+    // For the CUDA backend this is a CUdeviceptr cast to a uint64_t; it stays
+    // valid as long as this GPUBuffer (and the IBuffer it owns) is alive. Used
+    // to hand results to torch zero-copy via DLPack without a host round-trip.
+    uint64_t deviceAddress() const {
+        if (!buffer) return 0;
+        return (uint64_t)buffer->getDeviceAddress();
+    }
+
+    // number of bytes in the allocation
+    size_t sizeInBytes() const {
+        return desc.size;
+    }
 };
 
 class GPUSampler {
