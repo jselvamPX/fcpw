@@ -624,6 +624,9 @@ NB_MODULE(_fcpw, m) {
         .def("refit", &fcpw::GPUScene<2>::refit,
             "Refits the BVH on the GPU after updating the geometry, either via calls to update_object_vertex in the Scene class, or directly in GPU code\nin the user's slang shaders (set updateGeometry to false if the geometry is updated directly on the GPU).\nNOTE: Before calling this function, the BVH must already have been transferred to the GPU.",
             "scene"_a, "update_geometry"_a=true)
+        .def("replace_scene", &fcpw::GPUScene<2>::replaceScene,
+            "Replaces the GPU-resident BVH with one built from `new_scene`, reusing the existing device + compiled shaders.\nUse this to swap meshes with different topology (different V/F counts) on the same GPUScene instance without re-initializing the device or recompiling shaders.\nNOTE: `new_scene` must match the original scene's primitive/silhouette configuration.",
+            "new_scene"_a)
         .def("intersect", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::MatrixXf&, const Eigen::VectorXf&, GPUInteractionList&, bool>(
             &fcpw::GPUScene<2>::intersect),
             "Intersects the scene with the given rays, returning the closest interaction if it exists.",
@@ -668,6 +671,9 @@ NB_MODULE(_fcpw, m) {
         .def("refit", &fcpw::GPUScene<3>::refit,
             "Refits the BVH on the GPU after updating the geometry, either via calls to update_object_vertex in the Scene class, or directly in GPU code\nin the user's slang shaders (set updateGeometry to false if the geometry is updated directly on the GPU).\nNOTE: Before calling this function, the BVH must already have been transferred to the GPU.",
             "scene"_a, "update_geometry"_a=true)
+        .def("replace_scene", &fcpw::GPUScene<3>::replaceScene,
+            "Replaces the GPU-resident BVH with one built from `new_scene`, reusing the existing device + compiled shaders.\nUse this to swap meshes with different topology (different V/F counts) on the same GPUScene instance without re-initializing the device or recompiling shaders.\nNOTE: `new_scene` must match the original scene's primitive/silhouette configuration.",
+            "new_scene"_a)
         .def("intersect", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::MatrixXf&, const Eigen::VectorXf&, GPUInteractionList&, bool>(
             &fcpw::GPUScene<3>::intersect),
             "Intersects the scene with the given rays, returning the closest interaction if it exists.",

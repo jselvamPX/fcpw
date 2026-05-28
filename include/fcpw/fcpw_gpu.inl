@@ -79,6 +79,37 @@ inline void GPUScene<DIM>::refit(Scene<DIM>& scene, bool updateGeometry)
     runBvhUpdate<GPUBvhBuffers>(context, refitShader, bvhBuffers, printLogs);
 }
 
+template<size_t DIM>
+inline void GPUScene<DIM>::replaceScene(Scene<DIM>& newScene)
+{
+    SceneData<DIM> *sceneData = newScene.getSceneData();
+    bool hasSilhouetteGeometry = sceneData->silhouetteVertexObjects.size() > 0 ||
+                                 sceneData->silhouetteEdgeObjects.size() > 0;
+
+    // re-allocate BVH buffers from scratch for the new topology. We pass the same
+    // flag combination transferToGPU uses (primitives=true, silhouettes=conditional,
+    // nodes=true, refit=false): GPUBuffer::allocate calls device->createBuffer and
+    // overwrites the ComPtr<IBuffer>, so the previous device allocations are freed
+    // via ComPtr release. updateEntryData is left empty (matching post-transferToGPU
+    // state) so a subsequent refit() will lazily re-extract it.
+    bvhBuffers.template allocate<DIM>(context, sceneData, true,
+                                      hasSilhouetteGeometry,
+                                      true, false);
+
+    // re-bind the resource closure to the (same) bvhBuffers member. Strictly
+    // speaking the existing lambda already indirects through `this->bvhBuffers`
+    // at call time, so this rebuild is a no-op for correctness; we keep it to
+    // mirror transferToGPU and make the design intent explicit.
+    bindBvhResources = [this](const ComputeShader& shader,
+                              const ShaderCursor& cursor) {
+        ComPtr<IShaderObject> bvhShaderObject = shader.createShaderObject(
+            context, bvhBuffers.getReflectionType());
+        ShaderCursor bvhCursor(bvhShaderObject);
+        bvhBuffers.setResources(bvhCursor, printLogs);
+        cursor.getPath("gBvh").setObject(bvhShaderObject);
+    };
+}
+
 inline uint32_t countThreadGroups(uint32_t workload, uint32_t nThreadsPerGroup, bool printLogs)
 {
     uint32_t nThreadGroups = (workload + nThreadsPerGroup - 1)/nThreadsPerGroup;

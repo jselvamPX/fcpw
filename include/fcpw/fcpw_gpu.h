@@ -26,6 +26,16 @@ public:
     // NOTE: Before calling this function, the BVH must already have been transferred to the GPU.
     void refit(Scene<DIM>& scene, bool updateGeometry=true);
 
+    // replaces the GPU-resident BVH with one built from `newScene`, reusing the
+    // existing slang-rhi device, compiled compute shaders, and resource-binding
+    // closure. Use this to swap meshes with *different topology* (different V/F
+    // counts) on the same GPUScene instance without paying the device-init or
+    // shader-compile cost again. NOTE: `newScene` must match the original scene's
+    // primitive/silhouette configuration (i.e. line-segment vs triangle, and
+    // presence of silhouette geometry) — otherwise the shaders compiled in
+    // transferToGPU would target the wrong FCPW_BVH_TYPE.
+    void replaceScene(Scene<DIM>& newScene);
+
     /////////////////////////////////////////////////////////////////////////////////////////////
     // API for GPU queries; NOTE: GPU queries are not thread-safe!
 
