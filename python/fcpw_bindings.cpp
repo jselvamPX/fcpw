@@ -386,7 +386,8 @@ NB_MODULE(_fcpw, m) {
             "Precomputes silhouette information for primitives in a scene to perform closest silhouette point queries.\nThe optional ignore_silhouette callback allows the user to specify which interior edges in the triangle geometry\nto ignore for silhouette tests (arguments: edge dihedral angle, index of an adjacent triangle).\nNOTE: does not currently support non-manifold geometry.",
             "ignore_silhouette"_a.none())
         .def("build", &fcpw::Scene<3>::build,
-            "Builds a (possibly vectorized) aggregate/accelerator for the scene.\nEach call to this function rebuilds the aggregate/accelerator for the scene from the specified geometry\n(except when reduce_memory_footprint is set to true which results in undefined behavior).\nIt is recommended to set vectorize to false for primitives that do not implement vectorized intersection and closest point queries.\nSet reduce_memory_footprint to true to reduce the memory footprint of fcpw when constructing an aggregate,\nhowever if you plan to access the scene data let it remain false.",
+            nb::call_guard<nb::gil_scoped_release>(),
+            "Builds a (possibly vectorized) aggregate/accelerator for the scene.\nEach call to this function rebuilds the aggregate/accelerator for the scene from the specified geometry\n(except when reduce_memory_footprint is set to true which results in undefined behavior).\nIt is recommended to set vectorize to false for primitives that do not implement vectorized intersection and closest point queries.\nSet reduce_memory_footprint to true to reduce the memory footprint of fcpw when constructing an aggregate,\nhowever if you plan to access the scene data let it remain false.\nNOTE: releases the GIL for the duration of the build so other Python threads keep running.",
             "aggregate_type"_a, "vectorize"_a, "print_stats"_a=false, "reduce_memory_footprint"_a=false)
         .def("update_object_vertex", &fcpw::Scene<3>::updateObjectVertex,
             "Updates the position of a vertex for an object.",
@@ -434,6 +435,7 @@ NB_MODULE(_fcpw, m) {
             "squared_max_radius"_a=fcpw::maxFloat, "precision"_a=1e-3f, "record_normal"_a=false)
         .def("intersect", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::MatrixXf&, const Eigen::VectorXf&, Interaction3DList&, bool>(
             &fcpw::Scene<3>::intersect, nb::const_),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Intersects the scene with the given rays, returning the closest interaction if it exists.",
             "ray_origins"_a, "ray_directions"_a, "ray_distance_bounds"_a, "interactions"_a, "check_for_occlusion"_a=false)
         .def("intersect", nb::overload_cast<Ray3DList&, Interaction3DList&, bool>(
@@ -458,10 +460,12 @@ NB_MODULE(_fcpw, m) {
             "bounding_spheres"_a, "interactions"_a, "rand_nums"_a, "branch_traversal_weight"_a.none())
         .def("contains", nb::overload_cast<const Eigen::MatrixXf&, Eigen::VectorXi&>(
             &fcpw::Scene<3>::contains, nb::const_),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Checks whether points are contained inside a scene. NOTE: the scene must be watertight.",
             "points"_a, "result"_a)
         .def("contains", nb::overload_cast<const Float3List&, UInt32List&>(
             &fcpw::Scene<3>::contains, nb::const_),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Checks whether points are contained inside a scene. NOTE: the scene must be watertight.",
             "points"_a, "result"_a)
         .def("has_line_of_sight", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::MatrixXf&, Eigen::VectorXi&>(
@@ -474,10 +478,12 @@ NB_MODULE(_fcpw, m) {
             "points_i"_a, "points_j"_a, "result"_a)
         .def("find_closest_points", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::VectorXf&, Interaction3DList&, bool>(
             &fcpw::Scene<3>::findClosestPoints, nb::const_),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Finds the closest points in the scene to the given query points.\nThe max radius specifies the conservative radius guess around the query point inside which the search is performed.",
             "query_points"_a, "squared_max_radii"_a, "interactions"_a, "record_normal"_a=false)
         .def("find_closest_points", nb::overload_cast<BoundingSphere3DList&, Interaction3DList&, bool>(
             &fcpw::Scene<3>::findClosestPoints, nb::const_),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Finds the closest points in the scene to the given query points, encoded as bounding spheres.\nThe radius of each bounding sphere specifies the conservative radius guess around the query point inside which the search is performed.",
             "bounding_spheres"_a, "interactions"_a, "record_normal"_a=false)
         .def("find_closest_silhouette_points", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::VectorXf&, Interaction3DList&, const Eigen::VectorXi&, float, float, bool>(
@@ -666,16 +672,20 @@ NB_MODULE(_fcpw, m) {
         .def(nb::init<const std::string&, bool>(),
             "fcpw_directory_path"_a, "print_logs"_a=false)
         .def("transfer_to_gpu", &fcpw::GPUScene<3>::transferToGPU,
+            nb::call_guard<nb::gil_scoped_release>(),
             "Transfers a binary (non-vectorized) BVH aggregate, constructed on the CPU using the 'build' function in the Scene class, to the GPU.\nNOTE: Currently only supports scenes with a single object, i.e., no CSG trees, instanced or transformed aggregates, or nested hierarchies of aggregates.\nWhen using 'build', set 'vectorize' to false.",
             "scene"_a, "device_backend"_a="default")
         .def("refit", &fcpw::GPUScene<3>::refit,
+            nb::call_guard<nb::gil_scoped_release>(),
             "Refits the BVH on the GPU after updating the geometry, either via calls to update_object_vertex in the Scene class, or directly in GPU code\nin the user's slang shaders (set updateGeometry to false if the geometry is updated directly on the GPU).\nNOTE: Before calling this function, the BVH must already have been transferred to the GPU.",
             "scene"_a, "update_geometry"_a=true)
         .def("replace_scene", &fcpw::GPUScene<3>::replaceScene,
+            nb::call_guard<nb::gil_scoped_release>(),
             "Replaces the GPU-resident BVH with one built from `new_scene`, reusing the existing device + compiled shaders.\nUse this to swap meshes with different topology (different V/F counts) on the same GPUScene instance without re-initializing the device or recompiling shaders.\nNOTE: `new_scene` must match the original scene's primitive/silhouette configuration.",
             "new_scene"_a)
         .def("intersect", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::MatrixXf&, const Eigen::VectorXf&, GPUInteractionList&, bool>(
             &fcpw::GPUScene<3>::intersect),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Intersects the scene with the given rays, returning the closest interaction if it exists.",
             "ray_origins"_a, "ray_directions"_a, "ray_distance_bounds"_a, "interactions"_a, "check_for_occlusion"_a=false)
         .def("intersect", nb::overload_cast<const GPURayList&, GPUInteractionList&, bool>(
@@ -692,6 +702,7 @@ NB_MODULE(_fcpw, m) {
             "bounding_spheres"_a, "rand_nums"_a, "interactions"_a)
         .def("find_closest_points", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::VectorXf&, GPUInteractionList&, bool>(
             &fcpw::GPUScene<3>::findClosestPoints),
+            nb::call_guard<nb::gil_scoped_release>(),
             "Finds the closest points in the scene to the given query points, encoded as bounding spheres.\nThe radius of each bounding sphere specifies the conservative radius guess around the query point inside which the search is performed.",
             "query_points"_a, "squared_max_radii"_a, "interactions"_a, "record_normals"_a=false)
         .def("find_closest_points", nb::overload_cast<const GPUBoundingSphereList&, GPUInteractionList&, bool>(
@@ -699,9 +710,11 @@ NB_MODULE(_fcpw, m) {
             "Finds the closest points in the scene to the given query points, encoded as bounding spheres.\nThe radius of each bounding sphere specifies the conservative radius guess around the query point inside which the search is performed.",
             "bounding_spheres"_a, "interactions"_a, "record_normals"_a=false)
         .def("find_closest_points_device", &fcpw::GPUScene<3>::findClosestPointsDevice,
+            nb::call_guard<nb::gil_scoped_release>(),
             "Closest-point query that leaves the GPUInteraction results resident in HBM.\nFills `result` (a GPUInteractionsDevice) whose buffer can be wrapped zero-copy as a torch CUDA tensor (no device->host copy).",
             "query_points"_a, "squared_max_radii"_a, "result"_a, "record_normals"_a=false)
         .def("intersect_device", &fcpw::GPUScene<3>::intersectDevice,
+            nb::call_guard<nb::gil_scoped_release>(),
             "Ray intersection query that leaves the GPUInteraction results resident in HBM.\nFills `result` (a GPUInteractionsDevice) whose buffer can be wrapped zero-copy as a torch CUDA tensor (no device->host copy).",
             "ray_origins"_a, "ray_directions"_a, "ray_distance_bounds"_a, "result"_a, "check_for_occlusion"_a=false)
         .def("find_closest_silhouette_points", nb::overload_cast<const Eigen::MatrixXf&, const Eigen::VectorXf&, const Eigen::VectorXi&, GPUInteractionList&, float, float>(
