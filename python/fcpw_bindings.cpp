@@ -458,11 +458,23 @@ NB_MODULE(_fcpw, m) {
             &fcpw::Scene<3>::intersect, nb::const_),
             "Intersects the scene with the given spheres, randomly selecting one geometric primitive contained inside each sphere and sampling\na random point on that primitive (written to Interaction3D.p) using the random numbers randNums[3].\nThe selection pdf value is written to Interaction3D.d along with the primitive index.",
             "bounding_spheres"_a, "interactions"_a, "rand_nums"_a, "branch_traversal_weight"_a.none())
-        .def("contains", nb::overload_cast<const Eigen::MatrixXf&, Eigen::VectorXi&>(
-            &fcpw::Scene<3>::contains, nb::const_),
-            nb::call_guard<nb::gil_scoped_release>(),
-            "Checks whether points are contained inside a scene. NOTE: the scene must be watertight.",
-            "points"_a, "result"_a)
+        .def("contains",
+            [](const fcpw::Scene<3>& self, const Eigen::MatrixXf& points) {
+                // Return the result instead of filling a caller-supplied
+                // Eigen::VectorXi& out-param: nanobind passes plain dense
+                // lvalue refs as a TEMPORARY copy, so writes through the
+                // out-param never reach the caller's numpy array (it silently
+                // stays all-zeros). GIL released manually so the return-value
+                // conversion runs with the GIL held.
+                Eigen::VectorXi result;
+                {
+                    nb::gil_scoped_release release;
+                    self.contains(points, result);
+                }
+                return result;
+            },
+            "Checks whether points are contained inside a scene, returning an int array (1 = inside). NOTE: the scene must be watertight.",
+            "points"_a)
         .def("contains", nb::overload_cast<const Float3List&, UInt32List&>(
             &fcpw::Scene<3>::contains, nb::const_),
             nb::call_guard<nb::gil_scoped_release>(),
